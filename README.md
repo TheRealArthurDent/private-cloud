@@ -42,7 +42,7 @@ What infrastructure has to provide on the host before the first deployment:
 | A vhost `opencloud.<host>` that proxies to `http://opencloud:9200` (below) | `stack` role, nginx templates |
 | `opencloud.<host>` resolving to the host | `configs/pihole.yaml` |
 | The network `siz` and the helper `/usr/local/bin/restic-restore` | `stack` role |
-| `opencloud` in `stack_backup_stacks`, once the first deployment wrote its marker | `restore_items.yaml` |
+| `opencloud` in `resticprofile_backup_stacks`, once the first deployment wrote its marker | `restore_items.yaml` |
 
 The nginx location (websockets for the web UI, no upload limit, long transfers). Its core, without the buffering
 and timeout lines, was tested against the container, including the services verifying the private CA:
@@ -161,7 +161,7 @@ What infrastructure has to provide on the host before the first deployment:
 | The networks `siz` and `outbound`, and the helper `/usr/local/bin/restic-restore` | `stack` role |
 | The IMAP server of the mail account allowed in the outbound Pi-hole | `configs/pihole.yaml` |
 | `/source/docker-volumes/paperless_pgdata` excluded from the backup | `resticprofile` role, `excludes.j2` |
-| `paperless` in `stack_backup_stacks`, once the first deployment wrote its marker | `restore_items.yaml` |
+| `paperless` in `resticprofile_backup_stacks`, once the first deployment wrote its marker | `restore_items.yaml` |
 
 The nginx location (websockets for the status updates, large uploads):
 
