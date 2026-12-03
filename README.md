@@ -19,7 +19,7 @@ resolves and with certificates from the private root CA.
 ## How it fits together
 
 [infrastructure](https://github.com/TheRealArthurDent/infrastructure) sets up the host and the shared services:
-SSH, Docker, the nginx reverse proxy and its certificate, the secrets (`.env` files from KeePass), and the
+SSH, Docker, the nginx reverse proxy and its certificate, the secrets (Compose secret files from KeePass), and the
 resticprofile backups. This repo only deploys the applications on top of it, the same way
 [smart-home](https://github.com/TheRealArthurDent/smart-home) does on raspi. infrastructure's `bootstrap.yaml` must have
 run on the host first.
@@ -28,7 +28,8 @@ run on the host first.
 
 `opencloud/docker-compose.yaml` runs the official image (`opencloudeu/opencloud`, the stable releases) without a
 host port: infrastructure's nginx terminates TLS and proxies to `opencloud:9200` over the network `siz`. The first start
-runs `opencloud init`, which creates the user `admin` with `OPENCLOUD_ADMIN_PASSWORD` and writes the generated
+runs `opencloud init`, which creates the user `admin` with the password from the Compose secret `admin_password`
+(only `init` gets it, not the server) and writes the generated
 secrets to the volume `opencloud_config`. Users, files and the search index live in `opencloud_data`. Both volumes
 are in the restic backup and come back by themselves on a fresh host (clean-slate restore).
 
@@ -36,7 +37,7 @@ What infrastructure has to provide on the host before the first deployment:
 
 | What | Where in infrastructure |
 | --- | --- |
-| `/etc/docker/opencloud/.env` with `OPENCLOUD_ADMIN_PASSWORD` (keys in `opencloud/.env.example`) | `secrets` role, from KeePass |
+| `/etc/docker/opencloud/secrets/admin_password`, owned by uid 1000, mode `0400` (`opencloud_uid`) | `secrets` role, from KeePass (`secrets_opencloud_uid`) |
 | `/etc/ssl/certs/rootCA.pem`, and `opencloud` in the certificate's SANs | `certificate_check` role (`certificate_check_subdomains`) |
 | A restart of the containers labelled `root-ca.restart-on-change` when the root CA changes (the bind mount keeps the old file, and OpenCloud reads its trust store only at start) | `certificate_check` role |
 | A vhost `opencloud.<host>` that proxies to `http://opencloud:9200` (below) | `stack` role, nginx templates |

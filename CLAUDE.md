@@ -23,8 +23,8 @@ data and an external USB SSD for backups. The apps are reachable only from the h
 
 ## Layout
 
-- `opencloud/`, `paperless/` – `docker-compose.yaml`; OpenCloud also `.env.example` (keys of its secrets file,
-  without values). Paperless reads its secrets as Compose secret files (homelab-security#1), no `.env`.
+- `opencloud/`, `paperless/` – `docker-compose.yaml`. Both read their secrets as Compose secret files
+  (homelab-security#1), no `.env`.
 - `ansible/` – `deploy.yaml`, `inventory/hosts.yaml`, `requirements.yaml` (collections), `ansible.cfg`, the roles
   `roles/opencloud` and `roles/paperless` and their Molecule scenario `molecule/default/`
 - `tests/` – pytest tests (compose file, restore volumes, Claude hook, rulesets, repository settings, repo hygiene,
@@ -51,12 +51,11 @@ settings themselves. Don't work around a block; give the user the command or the
 
 ## Secrets
 
-Passwords live in KeePass and reach the Pi as `.env` files through infrastructure's `secrets` role; this repo has no
-KeePass access of its own. Never commit a `.env` file, never read or print one, and never put secret values into
-config files in this repo; reference `${VAR}` from the env file instead. Each app documents its keys in an
-`.env.example` without values; new apps use Compose secrets instead (files below `/etc/docker/<app>/secrets/`,
-owned by the container user, read through `*_FILE` variables), like Paperless. Tasks that handle secret values need
-`no_log: true`.
+Passwords live in KeePass and reach the Pi as Compose secrets through infrastructure's `secrets` role: files below
+`/etc/docker/<app>/secrets/`, owned by the container user, read through `*_FILE` variables (Paperless) or a shell
+in the entrypoint where the image has none (OpenCloud's `init`). This repo has no KeePass access of its own. Never
+commit a `.env` file, never read or print one, and never put secret values into config files in this repo. Tasks that
+handle secret values need `no_log: true`.
 
 ## Commands
 

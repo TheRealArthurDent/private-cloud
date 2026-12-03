@@ -1,6 +1,7 @@
 """opencloud/docker-compose.yaml and the opencloud role fit together and with infrastructure's infrastructure."""
 
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -62,20 +63,46 @@ def test_opencloud_restarts_when_the_root_ca_changes():
     assert service()["labels"][ROOT_CA_RESTART_LABEL] == "true"
 
 
-def test_every_variable_comes_from_an_env_file():
-    """Compose interpolates ${VAR} from settings.env (role) and .env (infrastructure's secrets role)."""
+def test_every_variable_comes_from_the_settings_file():
+    """Compose interpolates ${VAR} only from settings.env (role); no secret passes through an env file."""
     referenced = set(re.findall(r"\$\{(\w+)\}", COMPOSE.read_text()))
     settings = set(re.findall(r"^(\w+)=", (ROLE / "templates" / "settings.env.j2").read_text(), re.MULTILINE))
-    secrets = set(re.findall(r"^(\w+)=", (ROOT / "opencloud" / ".env.example").read_text(), re.MULTILINE))
-    assert settings.isdisjoint(secrets)
-    assert referenced == settings | secrets
+    assert referenced == settings
+    assert not [p.name for p in (ROOT / "opencloud").iterdir() if p.name.endswith(".example")]
+    assert compose_up_task()["community.docker.docker_compose_v2"]["env_files"] == ["{{ opencloud_settings_file }}"]
 
 
-def test_env_example_holds_no_values():
-    lines = (ROOT / "opencloud" / ".env.example").read_text().splitlines()
-    entries = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
-    assert entries
-    assert [line for line in entries if not re.fullmatch(r"[A-Z0-9_]+=", line)] == []
+def test_the_admin_password_is_a_compose_secret_of_infrastructure():
+    """infrastructure's secrets role writes it from KeePass, owned by the container user (1000), readable by it only."""
+    assert compose()["secrets"] == {"admin_password": {"file": "/etc/docker/opencloud/secrets/admin_password"}}
+    assert service()["secrets"] == ["admin_password"]
+    assert service()["user"] == "1000:1000"
+    assert defaults()["opencloud_admin_password_file"] == "{{ opencloud_dir }}/secrets/admin_password"
+    assert defaults()["opencloud_uid"] == 1000
+
+
+def test_only_opencloud_init_gets_the_admin_password():
+    """`opencloud init` reads IDM_ADMIN_PASSWORD on the first start; the server doesn't get it in its environment."""
+    assert "IDM_ADMIN_PASSWORD" not in service()["environment"]
+    script = service()["command"][-1]
+    init, server = script.split("exec ", 1)
+    assert 'IDM_ADMIN_PASSWORD="$$(cat /run/secrets/admin_password)" opencloud init' in init
+    assert server == "opencloud server"
+
+
+def test_init_hands_the_password_over_unchanged(tmp_path):
+    """The start script in sh, with a stand-in opencloud printing what init and the server get."""
+    password = "p$ss `x` 'q' \"d\" \\ #c {{ y }}"
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "admin_password").write_text(password)
+    binary = tmp_path / "opencloud"
+    binary.write_text('#!/bin/sh\nprintf "%s=%s;" "$1" "${IDM_ADMIN_PASSWORD-unset}"\n')
+    binary.chmod(0o755)
+    script = service()["command"][-1].replace("$$", "$").replace("/run/secrets/", f"{secrets}/")
+    result = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, check=True,
+                            env={"PATH": f"{tmp_path}:/usr/bin:/bin"})
+    assert result.stdout == f"init={password};server=unset;"
 
 
 def test_healthcheck_uses_the_proxy_debug_endpoint():

@@ -1,34 +1,26 @@
 ---
 # Deploys the OpenCloud stack. Needs infrastructure's bootstrap on the host first: its secrets role writes
-# opencloud_env_file, its certificate_check role the root CA, its stack role the network siz and the restore helper.
+# opencloud_admin_password_file, its certificate_check role the root CA, its stack role the network siz and the restore
+# helper.
 
-- name: Stat the secrets file
+- name: Stat the admin password secret
   ansible.builtin.stat:
-    path: "{{ opencloud_env_file }}"
-  register: opencloud_env_stat
+    path: "{{ opencloud_admin_password_file }}"
+  register: opencloud_admin_password_stat
 
-- name: Ensure the secrets file exists
+# Docker would create a missing file secret as an empty directory, and a file the container user can't read fails at
+# start. With an empty one, `opencloud init` would create the admin with an empty password and fail.
+- name: Ensure the admin password secret is there for the container user
   ansible.builtin.assert:
-    that: opencloud_env_stat.stat.exists
+    that:
+      - opencloud_admin_password_stat.stat.exists
+      - opencloud_admin_password_stat.stat.isreg
+      - opencloud_admin_password_stat.stat.uid == opencloud_uid
+      - opencloud_admin_password_stat.stat.size > 0
     fail_msg: >-
-      {{ opencloud_env_file }} is missing. Run infrastructure's bootstrap.yaml on {{ inventory_hostname }} first.
+      {{ opencloud_admin_password_file }} is missing, empty or not owned by uid {{ opencloud_uid }}. Run
+      infrastructure's secrets.yaml for {{ inventory_hostname }} first.
     quiet: true
-
-- name: Read the secrets file
-  ansible.builtin.slurp:
-    src: "{{ opencloud_env_file }}"
-  register: opencloud_env
-  no_log: true
-
-# Without it, `opencloud init` would create the admin with an empty password and fail.
-- name: Ensure the admin password is set
-  ansible.builtin.assert:
-    that: >-
-      opencloud_env.content | b64decode
-      | regex_search('^OPENCLOUD_ADMIN_PASSWORD=.+$', multiline=True) is not none
-    fail_msg: "OPENCLOUD_ADMIN_PASSWORD is missing in {{ opencloud_env_file }}."
-    quiet: true
-  no_log: true
 
 - name: Stat the root CA
   ansible.builtin.stat:
@@ -105,7 +97,6 @@
     project_name: "{{ opencloud_project_name }}"
     env_files:
       - "{{ opencloud_settings_file }}"
-      - "{{ opencloud_env_file }}"
     state: present
     pull: policy
     # Fail instead of reporting changed when the container crash-loops or stays unhealthy.

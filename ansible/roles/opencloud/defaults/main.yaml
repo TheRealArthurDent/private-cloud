@@ -1,7 +1,11 @@
 ---
-# Config of the OpenCloud stack lives below this directory. infrastructure's secrets role writes the .env here.
+# Config of the OpenCloud stack lives below this directory.
 opencloud_dir: /etc/docker/opencloud
-opencloud_env_file: "{{ opencloud_dir }}/.env"
+# Compose secret with the password of the user "admin" (docker-compose.yaml, homelab-security#1), written by
+# infrastructure's secrets role and owned by the container's user opencloud_uid (secrets_opencloud_uid there); change
+# both repos together.
+opencloud_admin_password_file: "{{ opencloud_dir }}/secrets/admin_password"
+opencloud_uid: 1000
 # Settings without secrets, rendered by this role (templates/settings.env.j2)
 opencloud_settings_file: "{{ opencloud_dir }}/settings.env"
 opencloud_project_name: opencloud

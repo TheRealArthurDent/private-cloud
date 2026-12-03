@@ -1,9 +1,9 @@
 # OpenCloud: files, sync and sharing. Based on https://github.com/opencloud-eu/opencloud-compose (docker-compose.yml
 # and external-proxy/opencloud.yml), without Traefik: infrastructure's nginx terminates TLS and proxies to port 9200.
 #
-# The opencloud role copies this file to the host and runs it as project "opencloud" with two env files:
-#   settings.env  rendered by the role (OPENCLOUD_URL)
-#   .env          rendered by infrastructure's secrets role from KeePass (keys in opencloud/.env.example)
+# The opencloud role copies this file to the host and runs it as project "opencloud" with settings.env, rendered by
+# the role (OPENCLOUD_URL). The admin password is a Compose secret (homelab-security#1): a file that infrastructure's
+# secrets role writes from KeePass to /etc/docker/opencloud/secrets/, read at /run/secrets/admin_password.
 services:
   opencloud:
     container_name: opencloud
@@ -17,9 +17,16 @@ services:
       # below keeps showing the old file, and the services read the trust store only at start.
       root-ca.restart-on-change: "true"
     # `opencloud init` writes /etc/opencloud/opencloud.yaml with random secrets on the first start and fails on every
-    # later one because the file exists, so its error is ignored.
+    # later one because the file exists, so its error is ignored. It creates the user "admin" with the password from
+    # the secret, which only init gets; change the password in the web UI afterwards.
     entrypoint: ["/bin/sh"]
-    command: ["-c", "opencloud init || true; exec opencloud server"]
+    command:
+      - -c
+      - >-
+        IDM_ADMIN_PASSWORD="$$(cat /run/secrets/admin_password)" opencloud init || true;
+        exec opencloud server
+    secrets:
+      - admin_password
     environment:
       OC_URL: ${OPENCLOUD_URL}
       OC_LOG_LEVEL: info
@@ -31,8 +38,6 @@ services:
       # The services call OC_URL themselves (OpenID Connect through nginx), whose certificate comes from the private
       # root CA mounted below, so they verify it instead of running insecure.
       OC_INSECURE: "false"
-      # Only used by `opencloud init` on the first start; change the password in the web UI afterwards.
-      IDM_ADMIN_PASSWORD: ${OPENCLOUD_ADMIN_PASSWORD}
       IDM_CREATE_DEMO_USERS: "false"
       OC_DEFAULT_LANGUAGE: de
       FRONTEND_CHECK_FOR_UPDATES: "false"
@@ -69,3 +74,8 @@ networks:
   siz:
     name: siz
     external: true
+
+secrets:
+  # Owned by the container's user 1000, readable by it alone (opencloud_uid)
+  admin_password:
+    file: /etc/docker/opencloud/secrets/admin_password

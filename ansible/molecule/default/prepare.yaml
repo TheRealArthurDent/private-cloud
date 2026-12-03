@@ -1,4 +1,4 @@
-# A Pi after infrastructure's bootstrap: secrets file, root CA, restore helper.
+# A Pi after infrastructure's bootstrap: secret files, root CA, restore helper.
 - name: Prepare
   hosts: all
   become: true
@@ -12,15 +12,23 @@
         group: root
         mode: '0755'
 
-    # Every value containing LEAKCANARY is a secret; verify.yaml fails if one shows up in the Ansible log.
-    - name: Create the secrets file like infrastructure's secrets role does
-      ansible.builtin.copy:
-        content: |
-          OPENCLOUD_ADMIN_PASSWORD=LEAKCANARY-opencloud-admin
-        dest: /etc/docker/opencloud/.env
+    - name: Create the secrets directory of OpenCloud like infrastructure's secrets role does
+      ansible.builtin.file:
+        path: /etc/docker/opencloud/secrets
+        state: directory
         owner: root
         group: root
-        mode: '0600'
+        mode: '0700'
+
+    # Every value containing LEAKCANARY is a secret; verify.yaml fails if one shows up in the Ansible log. Owned by the
+    # container's user (opencloud_uid in the role's defaults).
+    - name: Create the admin password secret of OpenCloud like infrastructure's secrets role does
+      ansible.builtin.copy:
+        content: "LEAKCANARY-opencloud-admin tes$abc #c"
+        dest: /etc/docker/opencloud/secrets/admin_password
+        owner: '1000'
+        group: root
+        mode: '0400'
       no_log: true
 
     - name: Create the config directory of Paperless like infrastructure's secrets role does
