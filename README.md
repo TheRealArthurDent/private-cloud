@@ -114,7 +114,7 @@ Check afterwards: sign in, upload and download, spaces and shares, search, previ
 
 | Service | Image | Purpose |
 | --- | --- | --- |
-| `webserver` | `ghcr.io/paperless-ngx/paperless-ngx` | Web UI, consumer, OCR, mail fetching |
+| `webserver` | `paperlessngx/paperless-ngx` | Web UI, consumer, OCR, mail fetching |
 | `db` | `postgres` (alpine) | Database |
 | `broker` | `valkey/valkey` (alpine) | Task queue, nothing on disk |
 | `gotenberg` | `gotenberg/gotenberg` | HTML mails (Chromium) and office files (LibreOffice) to PDF |

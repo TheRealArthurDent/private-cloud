@@ -19,7 +19,7 @@ ROLE = ROOT / "ansible" / "roles" / "paperless"
 OUTBOUND_DNS = "172.30.1.153"
 
 IMAGES = {
-    "webserver": r"ghcr\.io/paperless-ngx/paperless-ngx:\d+\.\d+\.\d+",
+    "webserver": r"paperlessngx/paperless-ngx:\d+\.\d+\.\d+",
     "db": r"postgres:\d+\.\d+-alpine",
     "broker": r"valkey/valkey:\d+\.\d+\.\d+-alpine",
     "gotenberg": r"gotenberg/gotenberg:\d+\.\d+\.\d+",

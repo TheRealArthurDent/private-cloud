@@ -40,7 +40,7 @@ def test_tika_stays_on_the_pinned_major():
 
 
 def test_paperless_pr_says_how_to_align_gotenberg_and_tika():
-    notes = [note for rule in rules_for("ghcr.io/paperless-ngx/paperless-ngx") for note in rule.get("prBodyNotes", [])]
+    notes = [note for rule in rules_for("paperlessngx/paperless-ngx") for note in rule.get("prBodyNotes", [])]
     text = "\n".join(notes)
     assert re.search(r"gotenberg", text, re.I)
     assert re.search(r"tika", text, re.I)
