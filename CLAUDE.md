@@ -12,12 +12,12 @@ data and an external USB SSD for backups. The apps are reachable only from the h
   compose file is copied to the host as it is. Paperless' hardening (non-root, internal network, Gotenberg flags)
   is checked by `tests/test_paperless_compose.py`; keep it when changing the stack.
 - The README's OpenCloud section lists what infrastructure must provide on the host (secrets key, SAN, nginx vhost,
-  Pi-hole record, `stack_backup_stacks`); keep it in sync when the role's assumptions change.
+  Pi-hole record, `resticprofile_backup_stacks`); keep it in sync when the role's assumptions change.
 - **infrastructure provides what this stack depends on**, as it does for smart-home on raspi: host setup, Docker, the
   nginx reverse proxy with its vhosts and certificate, the secrets files (rendered from KeePass by infrastructure's
-  `secrets` role), and the resticprofile backups. infrastructure is being extended to manage dungeon as a second host
-  (its `stack` role split into components per host, infrastructure#239). Without infrastructure's bootstrap on the host,
-  this stack doesn't start.
+  `secrets` role), and the resticprofile backups; dungeon's components are switched in infrastructure's
+  `host_vars/dungeon.yaml` (`stack_components`). Without infrastructure's bootstrap on the host, this stack doesn't
+  start.
 - Each app restores its own state before it starts (clean-slate restore through infrastructure's `restic-restore`
   helper, like smart-home#1).
 
@@ -71,8 +71,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/
 .venv/bin/pre-commit run --all-files                    # whitespace, YAML, gitleaks, renovate config, actionlint
 ```
 
-When writing or changing an Ansible role, follow infrastructure's `ansible-role` skill
-(`.claude/skills/ansible-role/SKILL.md` there): FQCN, `no_log`, idempotence, a Molecule `verify.yaml` check per
+When writing or changing an Ansible role, follow the shared `ansible-role` skill
+(installed from homelab-engineering): FQCN, `no_log`, idempotence, a Molecule `verify.yaml` check per
 change.
 
 CI runs on every PR: unit tests (`tests.yaml`), Ansible lint and Molecule (`ansible.yaml`), codespell, zizmor
