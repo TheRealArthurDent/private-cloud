@@ -124,6 +124,24 @@
             == lookup('ansible.builtin.file', repo_dir ~ '/paperless/docker-compose.yaml', rstrip=false) | hash('sha1')
         fail_msg: The deployed compose file is missing or differs from paperless/docker-compose.yaml
 
+    - name: Stat the AI compose file of Paperless
+      ansible.builtin.stat:
+        path: /etc/docker/paperless/compose/docker-compose.ai.yaml
+        checksum_algorithm: sha1
+      register: paperless_ai_compose_file
+
+    - name: Check the AI compose file is a copy of the repo's (paperless_ai_enabled)
+      ansible.builtin.assert:
+        that:
+          - paperless_ai_compose_file.stat.exists
+          - paperless_ai_compose_file.stat.pw_name == 'root'
+          - paperless_ai_compose_file.stat.mode == '0644'
+          - >-
+            paperless_ai_compose_file.stat.checksum
+            == lookup('ansible.builtin.file', repo_dir ~ '/paperless/docker-compose.ai.yaml', rstrip=false)
+               | hash('sha1')
+        fail_msg: The deployed AI compose file is missing or differs from paperless/docker-compose.ai.yaml
+
     - name: Stat the Paperless compose directory
       ansible.builtin.stat:
         path: /etc/docker/paperless/compose

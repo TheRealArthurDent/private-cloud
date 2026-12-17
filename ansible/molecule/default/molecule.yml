@@ -40,6 +40,8 @@ provisioner:
         # Connect as the unprivileged deploy user, like on the real Pi.
         ansible_user: dragon
         ansible_become: true
+        # Like dungeon in inventory/hosts.yaml: Paperless' AI suggestions through local-ai's Ollama
+        paperless_ai_enabled: true
 
 verifier:
   name: ansible

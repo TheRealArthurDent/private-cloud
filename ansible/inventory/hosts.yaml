@@ -7,6 +7,8 @@ all:
       ansible_user: dragon
       ansible_ssh_private_key_file: ~/.ssh/id_ed25519
       ansible_become: true
+      # Paperless' AI suggestions through local-ai's Ollama; infrastructure writes the token (secrets_paperless_ai)
+      paperless_ai_enabled: true
     testbench:
       ansible_host: 192.168.1.7
       ansible_port: 4242

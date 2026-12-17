@@ -1,0 +1,45 @@
+# Paperless' AI suggestions (title, correspondent, document type, tags, dates) through local-ai's Ollama on
+# deepthought. The paperless role merges this file into docker-compose.yaml only on hosts with paperless_ai_enabled.
+#
+# infrastructure's nginx on deepthought serves Ollama at https://ollama.deepthought: TLS with a certificate of the
+# private root CA, a bearer token, only inference paths (homelab-security#15). Paperless' "ollama" backend sends no API
+# key, so it uses the "openai-like" one at /v1. The webserver resolves the name through the outbound Pi-hole, which has
+# a record for it (infrastructure's configs/pihole.yaml).
+#
+# No embedding backend yet: suggestions work without one (Paperless ranks the candidates itself), but RAG (the chat,
+# similar documents as context) needs an embedding model that local-ai doesn't serve yet.
+services:
+  webserver:
+    labels:
+      # infrastructure's certificate_check role restarts this container when it replaces the root CA: Python reads
+      # the bundle only when it builds a client.
+      root-ca.restart-on-change: "true"
+    secrets:
+      - ollama_api_token
+    environment:
+      PAPERLESS_AI_ENABLED: "true"
+      PAPERLESS_AI_LLM_BACKEND: openai-like
+      PAPERLESS_AI_LLM_ENDPOINT: https://ollama.deepthought/v1
+      # The one model of local-ai (ollama_models in its role's defaults)
+      PAPERLESS_AI_LLM_MODEL: qwen4-35b-a3b:latest
+      # Paperless' init copies the file into PAPERLESS_AI_LLM_API_KEY, which the client sends as bearer token.
+      PAPERLESS_AI_LLM_API_KEY_FILE: /run/secrets/ollama_api_token
+      # deepthought has a LAN address; Paperless refuses internal endpoints when this is false.
+      PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS: "true"
+      # num_ctx of local-ai's Modelfile; Paperless cuts the document so that the prompt fits.
+      PAPERLESS_AI_LLM_CONTEXT_SIZE: "8192"
+      # A cold start loads the model first (seconds), and the GPU may be busy with Home Assistant. nginx waits 600 s.
+      PAPERLESS_AI_LLM_REQUEST_TIMEOUT: "300"
+      # The image trusts certifi's bundle, which lacks the private root CA. httpx (the AI client) and OpenSSL (IMAP)
+      # read this file instead: the host's system bundle, the public CAs plus the root CA (infrastructure's
+      # certificate_check role).
+      SSL_CERT_FILE: /etc/ssl/host-certs/ca-certificates.crt
+    volumes:
+      # The directory, not the file: update-ca-certificates writes a new bundle, which a file mount wouldn't show.
+      - /etc/ssl/certs:/etc/ssl/host-certs:ro
+
+secrets:
+  # The bearer token of local-ai's Ollama, written by infrastructure's secrets role (secrets_paperless_ai) from KeePass
+  # (Ollama/API token, a copy of deepthought's entry), owned by the webserver's user.
+  ollama_api_token:
+    file: /etc/docker/paperless/secrets/ollama_api_token
