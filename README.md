@@ -140,6 +140,13 @@ the role merges it only where `paperless_ai_enabled` is set (dungeon in `ansible
 embedding model yet, so suggestions work but the document chat (RAG) doesn't. deepthought powers itself off when idle:
 wake it before asking for suggestions.
 
+Paperless' own OCR stays Tesseract. The same file adds [paperless-gpt](https://github.com/icereed/paperless-gpt), which
+reads documents tagged `paperless-gpt-ocr-auto` again with the vision model (each page as an image, Tesseract's text as
+a hint) and writes the text into the document's content; the archived PDF keeps Tesseract's text layer. A workflow in
+Paperless can add the tag to new documents. It needs a Paperless user of its own with an API token (KeePass
+`Paperless/paperless-gpt`, written by infrastructure's `secrets` role). Its web UI isn't published, and it keeps no state
+outside Paperless (its history lives in tmpfs).
+
 Paperless supports only the Gotenberg and Tika majors its own compose files use (`docker/compose/` upstream), so
 `renovate.json` caps both at the pinned major. Every Paperless update PR carries a prompt in its description: hand it
 to Claude to align Gotenberg and Tika with the new Paperless version on that branch, and to raise a cap when upstream
@@ -168,7 +175,7 @@ What infrastructure has to provide on the host before the first deployment:
 | The networks `siz` and `outbound`, and the helper `/usr/local/bin/restic-restore` | `stack` role |
 | The IMAP server of the mail account allowed in the outbound Pi-hole | `configs/pihole.yaml` |
 | `/source/docker-volumes/paperless_pgdata` excluded from the backup | `resticprofile` role, `excludes.j2` |
-| With `paperless_ai_enabled`: the Compose secret file `ollama_api_token` (uid 1000) in `/etc/docker/paperless/secrets/`, the root CA in the system bundle `/etc/ssl/certs/ca-certificates.crt`, and `ollama.deepthought` resolved and allowed in the outbound Pi-hole | `secrets` role (`secrets_paperless_ai`), `certificate_check` role, `configs/pihole.yaml` |
+| With `paperless_ai_enabled`: the Compose secret files `ollama_api_token` and `paperless_gpt_api_token` (uid 1000) in `/etc/docker/paperless/secrets/`, the root CA in the system bundle `/etc/ssl/certs/ca-certificates.crt`, and `ollama.deepthought` resolved and allowed in the outbound Pi-hole | `secrets` role (`secrets_paperless_ai`), `certificate_check` role, `configs/pihole.yaml` |
 | `paperless` in `resticprofile_backup_stacks`, once the first deployment wrote its marker | `restore_items.yaml` |
 
 The nginx location (websockets for the status updates, large uploads):

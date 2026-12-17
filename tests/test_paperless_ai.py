@@ -6,6 +6,7 @@ uses its "openai-like" backend at /v1, since its "ollama" backend sends no API k
 of Ollama wants the bearer token (infrastructure's secrets role writes it as the Compose secret ollama_api_token).
 """
 
+import re
 from pathlib import Path
 
 import yaml
@@ -47,8 +48,7 @@ def task(name):
     return next(t for t in tasks() if t.get("name") == name)
 
 
-def test_the_ai_file_only_extends_the_webserver():
-    assert set(load(AI)["services"]) == {"webserver"}
+def test_the_ai_file_extends_the_webserver():
     assert "image" not in webserver()
 
 
@@ -85,12 +85,12 @@ def test_no_embeddings_yet():
 
 
 def test_the_token_is_a_compose_secret_of_infrastructure():
-    assert load(AI)["secrets"] == {TOKEN: {"file": f"/etc/docker/paperless/secrets/{TOKEN}"}}
+    assert load(AI)["secrets"][TOKEN] == {"file": f"/etc/docker/paperless/secrets/{TOKEN}"}
     assert TOKEN in webserver()["secrets"]
     assert environment()["PAPERLESS_AI_LLM_API_KEY_FILE"] == f"/run/secrets/{TOKEN}"
     assert "PAPERLESS_AI_LLM_API_KEY" not in environment()
     # Owned by the webserver's user, like the other secrets of the webserver
-    assert defaults()["paperless_ai_secrets"] == {TOKEN: 1000}
+    assert defaults()["paperless_ai_secrets"][TOKEN] == 1000
 
 
 def test_paperless_trusts_the_root_ca_of_the_proxy():
@@ -139,3 +139,98 @@ def test_compose_up_merges_the_ai_file_where_it_is_enabled():
     assert defaults()["paperless_compose_files"] == (
         "{{ ['docker-compose.yaml'] + (['docker-compose.ai.yaml'] if paperless_ai_enabled | bool else []) }}"
     )
+
+
+# paperless-gpt: OCR with local-ai's vision model, for documents tagged paperless-gpt-ocr-auto
+GPT_TOKEN = "paperless_gpt_api_token"
+
+
+def gpt():
+    return load(AI)["services"]["paperless-gpt"]
+
+
+def gpt_environment():
+    return gpt()["environment"]
+
+
+def test_the_ai_file_adds_paperless_gpt():
+    assert set(load(AI)["services"]) == {"webserver", "paperless-gpt"}
+
+
+def test_paperless_gpt_is_pinned_and_from_docker_hub():
+    assert re.fullmatch(r"icereed/paperless-gpt:v\d+\.\d+\.\d+", gpt()["image"])
+
+
+def test_paperless_gpt_is_hardened():
+    svc = gpt()
+    assert svc["container_name"] == "paperless-gpt"
+    assert svc["user"] == "1000:1000"
+    assert svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"]
+    assert svc["security_opt"] == ["no-new-privileges:true"]
+    assert "ports" not in svc
+    assert svc["mem_limit"] and svc["pids_limit"]
+    assert svc["logging"] == {"driver": "local"}
+    assert svc["restart"] == "unless-stopped"
+
+
+def test_paperless_gpt_keeps_no_state():
+    """Its history and settings stay in tmpfs: what was processed is in Paperless' tags, nothing to back up."""
+    svc = gpt()
+    assert "volumes" not in svc or all(":ro" in v for v in svc["volumes"])
+    for path in ("/tmp", "/app/db", "/app/config", "/app/prompts"):
+        assert any(t.startswith(f"{path}:") and "uid=1000" in t for t in svc["tmpfs"]), path
+
+
+def test_paperless_gpt_listens_only_inside_its_container():
+    # It publishes no port and other containers on its networks don't reach its API either
+    assert gpt_environment()["LISTEN_INTERFACE"] == "127.0.0.1:8080"
+    assert "127.0.0.1:8080" in " ".join(gpt()["healthcheck"]["test"])
+
+
+def test_paperless_gpt_reaches_paperless_and_ollama_only():
+    svc = gpt()
+    assert sorted(svc["networks"]) == ["backend", "outbound"]
+    # The outbound Pi-hole resolves ollama.deepthought and nothing it doesn't allow
+    assert svc["dns"] == load(BASE)["services"]["webserver"]["dns"]
+    assert gpt_environment()["PAPERLESS_BASE_URL"] == "http://paperless-webserver:8000"
+    # Paperless accepts only the host names it knows
+    assert environment()["PAPERLESS_ALLOWED_HOSTS"] == "paperless-webserver"
+    assert svc["depends_on"] == {"webserver": {"condition": "service_healthy"}}
+
+
+def test_paperless_gpt_uses_the_vision_model_of_local_ai():
+    env = gpt_environment()
+    assert env["OCR_PROVIDER"] == "llm"
+    assert env["VISION_LLM_PROVIDER"] == "ollama"
+    assert env["LLM_PROVIDER"] == "ollama"
+    assert env["VISION_LLM_MODEL"] == env["LLM_MODEL"] == environment()["PAPERLESS_AI_LLM_MODEL"]
+    assert env["OLLAMA_HOST"] == "https://ollama.deepthought"
+    assert env["OLLAMA_CONTEXT_LENGTH"] == "8192"
+    # nginx in front of Ollama waits 600 s
+    assert 0 < int(env["OLLAMA_TIMEOUT_SECONDS"]) <= 600
+
+
+def test_paperless_gpt_reads_every_page():
+    # Its OCR text replaces the document's content: a page limit would drop the text of the later pages
+    assert gpt_environment()["OCR_LIMIT_PAGES"] == "0"
+
+
+def test_paperless_gpt_trusts_the_root_ca_of_the_proxy():
+    assert HOST_CERTS in gpt()["volumes"]
+    assert gpt_environment()["SSL_CERT_FILE"] == CA_BUNDLE
+    assert gpt()["labels"]["root-ca.restart-on-change"] == "true"
+
+
+def test_paperless_gpt_gets_its_tokens_from_compose_secrets():
+    """It reads no *_FILE variables: a shell hands the two secrets over as variables, never Compose or an env file."""
+    svc = gpt()
+    assert sorted(svc["secrets"]) == sorted([TOKEN, GPT_TOKEN])
+    assert load(AI)["secrets"][GPT_TOKEN] == {"file": f"/etc/docker/paperless/secrets/{GPT_TOKEN}"}
+    for key in ("PAPERLESS_API_TOKEN", "OLLAMA_HEADERS", "OPENAI_API_KEY"):
+        assert key not in svc["environment"]
+    script = svc["entrypoint"][-1]
+    assert svc["entrypoint"][:2] == ["/bin/sh", "-c"]
+    assert f"/run/secrets/{GPT_TOKEN}" in script and f"/run/secrets/{TOKEN}" in script
+    assert "exec /app/paperless-gpt" in script
+    assert defaults()["paperless_ai_secrets"] == {TOKEN: 1000, GPT_TOKEN: 1000}

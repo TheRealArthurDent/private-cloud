@@ -1,5 +1,6 @@
-# Paperless' AI suggestions (title, correspondent, document type, tags, dates) through local-ai's Ollama on
-# deepthought. The paperless role merges this file into docker-compose.yaml only on hosts with paperless_ai_enabled.
+# Paperless' AI suggestions (title, correspondent, document type, tags, dates) and OCR with a vision model
+# (paperless-gpt), both through local-ai's Ollama on deepthought. The paperless role merges this file into
+# docker-compose.yaml only on hosts with paperless_ai_enabled.
 #
 # infrastructure's nginx on deepthought serves Ollama at https://ollama.deepthought: TLS with a certificate of the
 # private root CA, a bearer token, only inference paths (homelab-security#15). Paperless' "ollama" backend sends no API
@@ -34,12 +35,98 @@ services:
       # read this file instead: the host's system bundle, the public CAs plus the root CA (infrastructure's
       # certificate_check role).
       SSL_CERT_FILE: /etc/ssl/host-certs/ca-certificates.crt
+      # paperless-gpt calls the API by the container's name; PAPERLESS_URL adds its own host to the list.
+      PAPERLESS_ALLOWED_HOSTS: paperless-webserver
     volumes:
       # The directory, not the file: update-ca-certificates writes a new bundle, which a file mount wouldn't show.
       - /etc/ssl/certs:/etc/ssl/host-certs:ro
+
+  # OCR with the vision model for documents tagged paperless-gpt-ocr-auto (a Paperless workflow can tag new ones): it
+  # sends each page as an image, with Tesseract's text as a hint, and writes the text it reads back into the
+  # document's content. Driven by tags only: its web UI isn't published.
+  paperless-gpt:
+    container_name: paperless-gpt
+    image: icereed/paperless-gpt:v0.31.0
+    # The webserver's user, so both read the same Ollama token; the image's entrypoint skips its user setup then.
+    user: "1000:1000"
+    restart: unless-stopped
+    depends_on:
+      webserver:
+        condition: service_healthy
+    labels:
+      root-ca.restart-on-change: "true"
+    secrets:
+      - ollama_api_token
+      - paperless_gpt_api_token
+    # paperless-gpt reads no *_FILE variables: the shell hands both secrets over as variables of the process (not in
+    # docker inspect). $$ keeps Compose from interpolating.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        export PAPERLESS_API_TOKEN="$$(cat /run/secrets/paperless_gpt_api_token)"
+        OLLAMA_HEADERS="Authorization=Bearer $$(cat /run/secrets/ollama_api_token)"
+        && exec /app/paperless-gpt
+    environment:
+      PAPERLESS_BASE_URL: http://paperless-webserver:8000
+      # Its API has no login: only reachable inside the container (healthcheck)
+      LISTEN_INTERFACE: 127.0.0.1:8080
+      OCR_PROVIDER: llm
+      OCR_PROCESS_MODE: image
+      # The OCR text replaces the document's content, so every page
+      OCR_LIMIT_PAGES: "0"
+      VISION_LLM_PROVIDER: ollama
+      VISION_LLM_MODEL: qwen4-35b-a3b:latest
+      # Required for its suggestions (tag paperless-gpt-auto), which the native AI covers too
+      LLM_PROVIDER: ollama
+      LLM_MODEL: qwen4-35b-a3b:latest
+      LLM_LANGUAGE: German
+      OLLAMA_HOST: https://ollama.deepthought
+      # num_ctx of local-ai's Modelfile
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      # A long page with a cold start; nginx waits 600 s
+      OLLAMA_TIMEOUT_SECONDS: "600"
+      # The GPU is shared with Home Assistant
+      VISION_LLM_REQUESTS_PER_MINUTE: "10"
+      # Go reads the bundle with the root CA, like the webserver
+      SSL_CERT_FILE: /etc/ssl/host-certs/ca-certificates.crt
+    volumes:
+      - /etc/ssl/certs:/etc/ssl/host-certs:ro
+    # Undo history, run log, prompts and settings: nothing that has to survive a restart, so no volume to back up.
+    # Rendered page images go to /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700
+      - /app/db:uid=1000,gid=1000,mode=0700
+      - /app/config:uid=1000,gid=1000,mode=0700
+      - /app/prompts:uid=1000,gid=1000,mode=0700
+    networks:
+      - backend
+      - outbound
+    # infrastructure's outbound Pi-hole, like the webserver's: it resolves ollama.deepthought
+    dns:
+      - 172.30.1.153
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/version"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 5s
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Pages are rendered to images in memory
+    mem_limit: 768m
+    pids_limit: 128
+    logging:
+      driver: local
 
 secrets:
   # The bearer token of local-ai's Ollama, written by infrastructure's secrets role (secrets_paperless_ai) from KeePass
   # (Ollama/API token, a copy of deepthought's entry), owned by the webserver's user.
   ollama_api_token:
     file: /etc/docker/paperless/secrets/ollama_api_token
+  # paperless-gpt's API token of its own Paperless user, written by infrastructure's secrets role (secrets_paperless_ai)
+  # from KeePass (Paperless/paperless-gpt)
+  paperless_gpt_api_token:
+    file: /etc/docker/paperless/secrets/paperless_gpt_api_token

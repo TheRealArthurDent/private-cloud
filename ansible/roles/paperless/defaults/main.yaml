@@ -16,6 +16,7 @@ paperless_secrets:
 paperless_ai_enabled: false
 paperless_ai_secrets:
   ollama_api_token: 1000
+  paperless_gpt_api_token: 1000
 paperless_ca_bundle: /etc/ssl/certs/ca-certificates.crt
 # The compose files of the project, relative to paperless_compose_dir
 paperless_compose_files: >-
