@@ -92,6 +92,10 @@ services:
       SSL_CERT_FILE: /etc/ssl/host-certs/ca-certificates.crt
     volumes:
       - /etc/ssl/certs:/etc/ssl/host-certs:ro
+      # paperless-gpt's default OCR prompt plus a last line that keeps Qwen's thinking short: its Ollama OCR sends no
+      # think field, and on a full page the thinking would use up the context and cut the text off. The other prompts
+      # are copied from the image's defaults into the tmpfs below.
+      - ./paperless-gpt/ocr_prompt.tmpl:/app/prompts/ocr_prompt.tmpl:ro
     # Undo history, run log, prompts and settings: nothing that has to survive a restart, so no volume to back up.
     # Rendered page images go to /tmp.
     read_only: true

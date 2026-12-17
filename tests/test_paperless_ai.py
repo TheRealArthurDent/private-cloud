@@ -234,3 +234,38 @@ def test_paperless_gpt_gets_its_tokens_from_compose_secrets():
     assert f"/run/secrets/{GPT_TOKEN}" in script and f"/run/secrets/{TOKEN}" in script
     assert "exec /app/paperless-gpt" in script
     assert defaults()["paperless_ai_secrets"] == {TOKEN: 1000, GPT_TOKEN: 1000}
+
+
+OCR_PROMPT = ROOT / "paperless" / "paperless-gpt" / "ocr_prompt.tmpl"
+THINKING_OFF = "Reasoning effort is set to off."
+
+
+def test_the_ocr_prompt_switches_thinking_off_in_its_last_line():
+    """paperless-gpt's Ollama OCR sends no think field, and Qwen thinks by default: on a full page the thinking uses up
+    the 8192 tokens and the text is cut off. The model's chat template reads this sentence; as the prompt's last line
+    (after the Tesseract text) it keeps the thinking short. "/no_think" does nothing for this model."""
+    lines = OCR_PROMPT.read_text().rstrip("\n").splitlines()
+    assert lines[-1] == THINKING_OFF
+    text = OCR_PROMPT.read_text()
+    assert text.index("{{- end}}") < text.rindex(THINKING_OFF)
+    assert "/no_think" not in text
+
+
+def test_paperless_gpt_reads_the_ocr_prompt_of_the_repo():
+    assert "./paperless-gpt/ocr_prompt.tmpl:/app/prompts/ocr_prompt.tmpl:ro" in gpt()["volumes"]
+    copy = task("Ensure the OCR prompt of paperless-gpt is present")
+    assert copy["when"] == "paperless_ai_enabled | bool"
+    module = copy["ansible.builtin.copy"]
+    assert module["src"] == "{{ paperless_repo_dir }}/paperless/paperless-gpt/ocr_prompt.tmpl"
+    assert module["dest"] == "{{ paperless_compose_dir }}/paperless-gpt/ocr_prompt.tmpl"
+    # Read by uid 1000 in the container
+    assert module["mode"] == "0644"
+
+
+def test_paperless_gpt_restarts_for_a_changed_ocr_prompt():
+    restart = task("Restart paperless-gpt for a changed OCR prompt")
+    module = restart["community.docker.docker_compose_v2"]
+    assert module["services"] == ["paperless-gpt"]
+    assert module["state"] == "restarted"
+    assert module["files"] == "{{ paperless_compose_files }}"
+    assert "paperless_gpt_prompt is changed" in restart["when"]

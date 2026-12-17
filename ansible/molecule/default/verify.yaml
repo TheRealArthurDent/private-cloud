@@ -142,6 +142,23 @@
                | hash('sha1')
         fail_msg: The deployed AI compose file is missing or differs from paperless/docker-compose.ai.yaml
 
+    - name: Stat the OCR prompt of paperless-gpt
+      ansible.builtin.stat:
+        path: /etc/docker/paperless/compose/paperless-gpt/ocr_prompt.tmpl
+        checksum_algorithm: sha1
+      register: paperless_gpt_prompt_file
+
+    - name: Check the OCR prompt is a copy of the repo's, readable by the container
+      ansible.builtin.assert:
+        that:
+          - paperless_gpt_prompt_file.stat.exists
+          - paperless_gpt_prompt_file.stat.mode == '0644'
+          - >-
+            paperless_gpt_prompt_file.stat.checksum
+            == lookup('ansible.builtin.file', repo_dir ~ '/paperless/paperless-gpt/ocr_prompt.tmpl', rstrip=false)
+               | hash('sha1')
+        fail_msg: The OCR prompt of paperless-gpt is missing or differs from the repo's
+
     - name: Stat the Paperless compose directory
       ansible.builtin.stat:
         path: /etc/docker/paperless/compose

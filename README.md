@@ -145,7 +145,9 @@ reads documents tagged `paperless-gpt-ocr-auto` again with the vision model (eac
 a hint) and writes the text into the document's content; the archived PDF keeps Tesseract's text layer. A workflow in
 Paperless can add the tag to new documents. It needs a Paperless user of its own with an API token (KeePass
 `Paperless/paperless-gpt`, written by infrastructure's `secrets` role). Its web UI isn't published, and it keeps no state
-outside Paperless (its history lives in tmpfs).
+outside Paperless (its history lives in tmpfs). Its OCR prompt (`paperless/paperless-gpt/ocr_prompt.tmpl`) is the
+default plus a last line that keeps Qwen's thinking short: paperless-gpt can't switch thinking off for OCR, and
+thinking would use up the context on a full page and cut the text off.
 
 Paperless supports only the Gotenberg and Tika majors its own compose files use (`docker/compose/` upstream), so
 `renovate.json` caps both at the pinned major. Every Paperless update PR carries a prompt in its description: hand it
