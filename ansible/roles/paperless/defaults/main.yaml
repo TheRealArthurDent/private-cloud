@@ -10,6 +10,16 @@ paperless_secrets:
   admin_password: 1000
   db_password: 1000
   postgres_password: 70
+# AI suggestions through local-ai's Ollama on deepthought (paperless/docker-compose.ai.yaml, homelab-security#15): only
+# on hosts that are clients of Ollama's proxy and get its token from infrastructure's secrets role (secrets_paperless_ai
+# there, dungeon). Its secret file, like paperless_secrets, and the CA bundle the webserver trusts for the proxy.
+paperless_ai_enabled: false
+paperless_ai_secrets:
+  ollama_api_token: 1000
+paperless_ca_bundle: /etc/ssl/certs/ca-certificates.crt
+# The compose files of the project, relative to paperless_compose_dir
+paperless_compose_files: >-
+  {{ ['docker-compose.yaml'] + (['docker-compose.ai.yaml'] if paperless_ai_enabled | bool else []) }}
 # Settings without secrets, rendered by this role (templates/settings.env.j2)
 paperless_settings_file: "{{ paperless_dir }}/settings.env"
 paperless_project_name: paperless

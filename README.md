@@ -134,6 +134,12 @@ people need is shared with them in the web UI instead. The user `admin` is creat
 `PAPERLESS_ADMIN_PASSWORD`; personal accounts, the mail account and the mail rules are set up in the web UI and live
 in the database, not in this repo. Mail rules read one dedicated folder or account, not a whole inbox.
 
+AI suggestions (title, correspondent, document type, tags, dates) come from local-ai's Ollama on deepthought, at
+`https://ollama.deepthought/v1` with a bearer token. `paperless/docker-compose.ai.yaml` adds them to the webserver;
+the role merges it only where `paperless_ai_enabled` is set (dungeon in `ansible/inventory/hosts.yaml`). There is no
+embedding model yet, so suggestions work but the document chat (RAG) doesn't. deepthought powers itself off when idle:
+wake it before asking for suggestions.
+
 Paperless supports only the Gotenberg and Tika majors its own compose files use (`docker/compose/` upstream), so
 `renovate.json` caps both at the pinned major. Every Paperless update PR carries a prompt in its description: hand it
 to Claude to align Gotenberg and Tika with the new Paperless version on that branch, and to raise a cap when upstream
@@ -162,6 +168,7 @@ What infrastructure has to provide on the host before the first deployment:
 | The networks `siz` and `outbound`, and the helper `/usr/local/bin/restic-restore` | `stack` role |
 | The IMAP server of the mail account allowed in the outbound Pi-hole | `configs/pihole.yaml` |
 | `/source/docker-volumes/paperless_pgdata` excluded from the backup | `resticprofile` role, `excludes.j2` |
+| With `paperless_ai_enabled`: the Compose secret file `ollama_api_token` (uid 1000) in `/etc/docker/paperless/secrets/`, the root CA in the system bundle `/etc/ssl/certs/ca-certificates.crt`, and `ollama.deepthought` resolved and allowed in the outbound Pi-hole | `secrets` role (`secrets_paperless_ai`), `certificate_check` role, `configs/pihole.yaml` |
 | `paperless` in `resticprofile_backup_stacks`, once the first deployment wrote its marker | `restore_items.yaml` |
 
 The nginx location (websockets for the status updates, large uploads):

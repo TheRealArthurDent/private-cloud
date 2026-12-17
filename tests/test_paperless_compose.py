@@ -267,9 +267,9 @@ def test_compose_up_fails_on_a_container_that_doesnt_come_up():
 
 
 def test_compose_up_skips_files_check_mode_has_not_written():
-    assert "not (ansible_check_mode and (paperless_compose_file is changed or paperless_settings is changed))" in (
-        task("Ensure the stack is up")["when"]
-    )
+    when = " ".join(" ".join(task("Ensure the stack is up")["when"]).split())
+    assert ("not (ansible_check_mode and (paperless_compose_file is changed or paperless_settings is changed"
+            " or paperless_ai_compose_file is changed))") in when
 
 
 def test_the_database_dump_runs_before_the_backup():
