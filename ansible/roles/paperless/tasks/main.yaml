@@ -71,6 +71,26 @@
   register: paperless_ai_compose_file
   when: paperless_ai_enabled | bool
 
+- name: Ensure the directory of paperless-gpt's prompt is present
+  ansible.builtin.file:
+    path: "{{ paperless_compose_dir }}/paperless-gpt"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: paperless_ai_enabled | bool
+
+# Mounted read-only into paperless-gpt (docker-compose.ai.yaml), which runs as uid 1000
+- name: Ensure the OCR prompt of paperless-gpt is present
+  ansible.builtin.copy:
+    src: "{{ paperless_repo_dir }}/paperless/paperless-gpt/ocr_prompt.tmpl"
+    dest: "{{ paperless_compose_dir }}/paperless-gpt/ocr_prompt.tmpl"
+    owner: root
+    group: root
+    mode: '0644'
+  register: paperless_gpt_prompt
+  when: paperless_ai_enabled | bool
+
 - name: Ensure the AI compose file is absent where the AI is off
   ansible.builtin.file:
     path: "{{ paperless_compose_dir }}/docker-compose.ai.yaml"
@@ -168,3 +188,19 @@
     # check mode doesn't write the files, so Compose would compare against the old ones or none.
     - not (ansible_check_mode and (paperless_compose_file is changed or paperless_settings is changed
            or paperless_ai_compose_file is changed))
+
+# paperless-gpt reads its prompts at start, and a new copy of the file is a new inode that the bind mount doesn't show.
+- name: Restart paperless-gpt for a changed OCR prompt
+  community.docker.docker_compose_v2:
+    project_src: "{{ paperless_compose_dir }}"
+    project_name: "{{ paperless_project_name }}"
+    files: "{{ paperless_compose_files }}"
+    env_files:
+      - "{{ paperless_settings_file }}"
+    services: [paperless-gpt]
+    state: restarted
+  when:
+    - paperless_manage_containers | bool
+    - paperless_ai_enabled | bool
+    - paperless_gpt_prompt is changed
+    - not ansible_check_mode

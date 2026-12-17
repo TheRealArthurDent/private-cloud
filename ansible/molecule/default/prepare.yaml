@@ -61,6 +61,7 @@
         - {key: db_password, value: 'LEAKCANARY-paperless-db tes$abc #c', uid: 1000}
         - {key: postgres_password, value: 'LEAKCANARY-paperless-db tes$abc #c', uid: 70}
         - {key: ollama_api_token, value: LEAKCANARY-ollama-api-token-0123456789, uid: 1000}
+        - {key: paperless_gpt_api_token, value: LEAKCANARY-paperless-gpt-token, uid: 1000}
       no_log: true
 
     - name: Create the root CA like infrastructure's certificate_check role does
